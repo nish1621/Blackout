@@ -59,6 +59,9 @@ export function serializeCsv(
   return outRows.join(lineEnding);
 }
 
+const UNQUOTED_FIELD_RE = /[^,\r\n]*/y;
+const QUOTED_RUN_RE = /[^"]*/y;
+
 function parseCsvInternal(text: string): ParsedCell[][] {
   if (text.length === 0) return [];
 
@@ -81,54 +84,41 @@ function parseCsvInternal(text: string): ParsedCell[][] {
       // Quoted field.
       const contentStart = i + 1;
       i++;
-      let segStart = i;
       let value = "";
       let rawQuotesBefore: number[] | null = null;
 
       while (i < n) {
-        const c = text.charCodeAt(i);
-        if (c === 34) {
-          if (i + 1 < n && text.charCodeAt(i + 1) === 34) {
-            value += text.slice(segStart, i) + '"';
-            if (!rawQuotesBefore) rawQuotesBefore = [];
-            rawQuotesBefore.push(value.length - 1);
-            i += 2;
-            segStart = i;
-            continue;
-          }
-          value += text.slice(segStart, i);
-          i++; // closing quote
-          break;
+        QUOTED_RUN_RE.lastIndex = i;
+        const run = QUOTED_RUN_RE.exec(text)?.[0] ?? "";
+        value += run;
+        i += run.length;
+        if (i >= n) break;
+
+        // text.charCodeAt(i) === 34
+        if (i + 1 < n && text.charCodeAt(i + 1) === 34) {
+          value += '"';
+          if (!rawQuotesBefore) rawQuotesBefore = [];
+          rawQuotesBefore.push(value.length - 1);
+          i += 2;
+          continue;
         }
-        i++;
-      }
-      if (i === n && segStart < n) {
-        value += text.slice(segStart, n);
+        i++; // closing quote
+        break;
       }
 
       // Skip any stray characters until delimiter or EOL.
-      while (
-        i < n &&
-        text.charCodeAt(i) !== 44 &&
-        text.charCodeAt(i) !== 10 &&
-        text.charCodeAt(i) !== 13
-      ) {
-        i++;
-      }
+      UNQUOTED_FIELD_RE.lastIndex = i;
+      const trailing = UNQUOTED_FIELD_RE.exec(text)?.[0] ?? "";
+      i += trailing.length;
 
       row.push({ value, contentStart, rawQuotesBefore });
     } else {
       // Unquoted field.
       const contentStart = i;
-      while (
-        i < n &&
-        text.charCodeAt(i) !== 44 &&
-        text.charCodeAt(i) !== 10 &&
-        text.charCodeAt(i) !== 13
-      ) {
-        i++;
-      }
-      row.push({ value: text.slice(contentStart, i), contentStart, rawQuotesBefore: null });
+      UNQUOTED_FIELD_RE.lastIndex = i;
+      const field = UNQUOTED_FIELD_RE.exec(text)?.[0] ?? "";
+      i += field.length;
+      row.push({ value: field, contentStart, rawQuotesBefore: null });
     }
 
     if (i < n && text.charCodeAt(i) === 44) {
@@ -211,12 +201,27 @@ export function sanitizeCsv(
   const trailingNewline = text.endsWith("\r\n") ? "\r\n" : text.endsWith("\n") ? "\n" : "";
 
   const outLines: string[] = [];
+  const useCache = parsed.length > 50;
+  const detectCache = useCache ? new Map<string, Match[]>() : null;
+
   for (let r = 0; r < parsed.length; r++) {
     const row = parsed[r]!;
     const outCells: string[] = [];
     for (let c = 0; c < row.length; c++) {
       const cell = row[c]!;
-      const cellMatches = detect(cell.value);
+      let cellMatches: Match[] | undefined;
+      if (detectCache) {
+        cellMatches = detectCache.get(cell.value);
+        if (!cellMatches) {
+          cellMatches = detect(cell.value);
+          if (detectCache.size < 4096) {
+            detectCache.set(cell.value, cellMatches);
+          }
+        }
+      } else {
+        cellMatches = detect(cell.value);
+      }
+
       if (cellMatches.length === 0) {
         outCells.push(csvEscape(cell.value, true));
         continue;

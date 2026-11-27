@@ -83,6 +83,7 @@ export function partialMask(match: Pick<Match, "type" | "text">): string {
  */
 export class PseudonymRegistry {
   private readonly entries = new Map<string, PseudoEntry>();
+  private readonly rawLabels = new Map<string, string>();
   private readonly typeCounters: Record<PiiType, number> = {
     email: 0,
     card: 0,
@@ -93,9 +94,18 @@ export class PseudonymRegistry {
   };
 
   getLabel(match: Pick<Match, "type" | "text">): string {
+    const rawKey = `${match.type}\0${match.text}`;
+    const cachedLabel = this.rawLabels.get(rawKey);
+    if (cachedLabel !== undefined) {
+      return cachedLabel;
+    }
+
     const key = `${match.type}|${normalizeEntity(match.type, match.text)}`;
     const existing = this.entries.get(key);
     if (existing) {
+      if (this.rawLabels.size < 8192) {
+        this.rawLabels.set(rawKey, existing.label);
+      }
       return existing.label;
     }
 
@@ -111,6 +121,9 @@ export class PseudonymRegistry {
       label,
       sample: match.text,
     });
+    if (this.rawLabels.size < 8192) {
+      this.rawLabels.set(rawKey, label);
+    }
 
     return label;
   }
