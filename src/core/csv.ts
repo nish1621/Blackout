@@ -1,11 +1,11 @@
 import { detect } from "./detect";
-import { emptyCounts, PseudonymRegistry, redactText } from "./redact";
+import { emptyCounts, formatReplacement, PseudonymRegistry } from "./redact";
 import type { Match, PiiType, PseudoEntry, RedactionMode } from "./types";
 
 interface ParsedCell {
   value: string;
   contentStart: number;
-  rawQuotesBefore: number[];
+  rawQuotesBefore: number[] | null;
 }
 
 const FORMULA_PREFIX = /^[=+\-@\t\r]/;
@@ -54,7 +54,7 @@ function parseCsvInternal(text: string): ParsedCell[][] {
     if (i === n) {
       // Only push a trailing empty cell if we are right after a comma in an open row.
       if (row.length > 0) {
-        row.push({ value: "", contentStart: i, rawQuotesBefore: [] });
+        row.push({ value: "", contentStart: i, rawQuotesBefore: null });
         rows.push(row);
       }
       break;
@@ -64,23 +64,29 @@ function parseCsvInternal(text: string): ParsedCell[][] {
       // Quoted field.
       const contentStart = i + 1;
       i++;
+      let segStart = i;
       let value = "";
-      const rawQuotesBefore: number[] = [];
+      let rawQuotesBefore: number[] | null = null;
 
       while (i < n) {
         const c = text.charCodeAt(i);
         if (c === 34) {
           if (i + 1 < n && text.charCodeAt(i + 1) === 34) {
-            value += '"';
+            value += text.slice(segStart, i) + '"';
+            if (!rawQuotesBefore) rawQuotesBefore = [];
             rawQuotesBefore.push(value.length - 1);
             i += 2;
+            segStart = i;
             continue;
           }
+          value += text.slice(segStart, i);
           i++; // closing quote
           break;
         }
-        value += text.charAt(i);
         i++;
+      }
+      if (i === n && segStart < n) {
+        value += text.slice(segStart, n);
       }
 
       // Skip any stray characters until delimiter or EOL.
@@ -105,7 +111,7 @@ function parseCsvInternal(text: string): ParsedCell[][] {
       ) {
         i++;
       }
-      row.push({ value: text.slice(contentStart, i), contentStart, rawQuotesBefore: [] });
+      row.push({ value: text.slice(contentStart, i), contentStart, rawQuotesBefore: null });
     }
 
     if (i < n && text.charCodeAt(i) === 44) {
@@ -145,6 +151,9 @@ export function parseCsv(text: string): string[][] {
 }
 
 function mapCellOffsetToRaw(cell: ParsedCell, cellOffset: number): number {
+  if (!cell.rawQuotesBefore) {
+    return cell.contentStart + cellOffset;
+  }
   let extraQuotes = 0;
   for (const quoteIdx of cell.rawQuotesBefore) {
     if (quoteIdx < cellOffset) {
@@ -164,19 +173,22 @@ export interface CsvSanitizeResult {
   pseudoMap: PseudoEntry[];
 }
 
+const EMPTY_KEEP_SET: ReadonlySet<number> = new Set<number>();
+
 /**
  * Sanitizes CSV content strictly per cell while sharing a single pseudonym registry across the table.
  */
 export function sanitizeCsv(
   text: string,
   mode: RedactionMode,
-  keepSet: ReadonlySet<number> = new Set(),
+  keepSet: ReadonlySet<number> = EMPTY_KEEP_SET,
 ): CsvSanitizeResult {
   const parsed = parseCsvInternal(text);
   const registry = new PseudonymRegistry();
   const counts = emptyCounts();
   let keptCount = 0;
   const allMatches: Match[] = [];
+  const hasKeeps = keepSet.size > 0;
 
   const sanitizedRows: string[][] = parsed.map((row) =>
     row.map((cell) => {
@@ -185,30 +197,31 @@ export function sanitizeCsv(
         return cell.value;
       }
 
-      const mappedMatches: Match[] = cellMatches.map((m) => ({
-        type: m.type,
-        start: mapCellOffsetToRaw(cell, m.start),
-        end: mapCellOffsetToRaw(cell, m.end),
-        text: m.text,
-      }));
-      allMatches.push(...mappedMatches);
+      let sanitizedCell = "";
+      let pos = 0;
 
-      // Translate raw-offset keepSet into cell-local keepSet.
-      const localKeepSet = new Set<number>();
-      for (let idx = 0; idx < cellMatches.length; idx++) {
-        const localMatch = cellMatches[idx];
-        const rawMatch = mappedMatches[idx];
-        if (localMatch && rawMatch && keepSet.has(rawMatch.start)) {
-          localKeepSet.add(localMatch.start);
+      for (const localMatch of cellMatches) {
+        const rawStart = mapCellOffsetToRaw(cell, localMatch.start);
+        const rawEnd = mapCellOffsetToRaw(cell, localMatch.end);
+        allMatches.push({
+          type: localMatch.type,
+          start: rawStart,
+          end: rawEnd,
+          text: localMatch.text,
+        });
+
+        if (hasKeeps && keepSet.has(rawStart)) {
+          keptCount++;
+          continue;
         }
+
+        counts[localMatch.type]++;
+        sanitizedCell +=
+          cell.value.slice(pos, localMatch.start) + formatReplacement(localMatch, mode, registry);
+        pos = localMatch.end;
       }
 
-      const result = redactText(cell.value, cellMatches, mode, localKeepSet, registry);
-      keptCount += result.keptCount;
-      for (const type of Object.keys(counts) as PiiType[]) {
-        counts[type] += result.counts[type];
-      }
-      return result.sanitized;
+      return sanitizedCell + cell.value.slice(pos);
     }),
   );
 

@@ -154,6 +154,7 @@ function hasCardRightBoundary(text: string, end: number): boolean {
 
 function scanCards(text: string, out: Match[]): void {
   const n = text.length;
+  if (n < 13) return;
   for (let i = 0; i < n; i++) {
     if (!isAsciiDigit(text.charCodeAt(i)) || !hasCardLeftBoundary(text, i)) {
       continue;
@@ -216,6 +217,7 @@ function scanCards(text: string, out: Match[]): void {
 
 function scanAadhaar(text: string, out: Match[]): void {
   const n = text.length;
+  if (n < 12) return;
   for (let i = 0; i < n; i++) {
     const first = text.charCodeAt(i);
     // Aadhaar must start with 2-9.
@@ -265,8 +267,9 @@ function scanAadhaar(text: string, out: Match[]): void {
 
 function scanPan(text: string, out: Match[]): void {
   const n = text.length;
+  if (n < 10) return;
   for (let i = 0; i <= n - 10; i++) {
-    if (!isAsciiUpper(text.charCodeAt(i))) continue;
+    if (!isAsciiUpper(text.charCodeAt(i)) || !isAsciiDigit(text.charCodeAt(i + 5))) continue;
     if (i > 0 && isAsciiAlnum(text.charCodeAt(i - 1))) continue;
     if (i + 10 < n && isAsciiAlnum(text.charCodeAt(i + 10))) continue;
 
@@ -280,6 +283,7 @@ function scanPan(text: string, out: Match[]): void {
 
 function scanIpv4(text: string, out: Match[]): void {
   const n = text.length;
+  if (n < 7 || !text.includes(".")) return;
   let i = 0;
   while (i < n) {
     if (!isAsciiDigit(text.charCodeAt(i))) {
@@ -318,6 +322,7 @@ function isIpv6RunChar(code: number): boolean {
 
 function scanIpv6(text: string, out: Match[]): void {
   const n = text.length;
+  if (n < 3 || !text.includes(":")) return;
   let i = 0;
   while (i < n) {
     if (!isHexChar(text.charCodeAt(i)) && text.charCodeAt(i) !== 58) {
@@ -387,6 +392,7 @@ function isPhoneCandidateChar(code: number): boolean {
 
 function scanPhones(text: string, out: Match[]): void {
   const n = text.length;
+  if (n < 8) return;
 
   for (let i = 0; i < n; i++) {
     const ch = text.charCodeAt(i);
@@ -485,6 +491,7 @@ function scanPhones(text: string, out: Match[]): void {
  */
 export function resolveOverlaps(candidates: readonly Match[]): Match[] {
   if (candidates.length === 0) return [];
+  if (candidates.length === 1) return [...candidates];
 
   const sorted = [...candidates].sort(
     (a, b) =>
