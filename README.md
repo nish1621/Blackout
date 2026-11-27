@@ -123,6 +123,3 @@ Audits on the production build: Lighthouse [Performance / Accessibility / Best P
 
 See [docs/PROMPT_LOG.md](docs/PROMPT_LOG.md).
 
-## License
-
-[Add a LICENSE file, for example MIT, and name it here]
