@@ -156,7 +156,11 @@ function scanCards(text: string, out: Match[]): void {
   const n = text.length;
   if (n < 13) return;
   for (let i = 0; i < n; i++) {
-    if (!isAsciiDigit(text.charCodeAt(i)) || !hasCardLeftBoundary(text, i)) {
+    if (!isAsciiDigit(text.charCodeAt(i))) {
+      continue;
+    }
+    if (!hasCardLeftBoundary(text, i)) {
+      while (i + 1 < n && isAsciiDigit(text.charCodeAt(i + 1))) i++;
       continue;
     }
 
@@ -220,9 +224,16 @@ function scanAadhaar(text: string, out: Match[]): void {
   if (n < 12) return;
   for (let i = 0; i < n; i++) {
     const first = text.charCodeAt(i);
+    if (!isAsciiDigit(first)) continue;
+    if (!hasCardLeftBoundary(text, i)) {
+      while (i + 1 < n && isAsciiDigit(text.charCodeAt(i + 1))) i++;
+      continue;
+    }
     // Aadhaar must start with 2-9.
-    if (first < 50 || first > 57) continue;
-    if (!hasCardLeftBoundary(text, i)) continue;
+    if (first < 50 || first > 57) {
+      while (i + 1 < n && isAsciiDigit(text.charCodeAt(i + 1))) i++;
+      continue;
+    }
 
     // Explicit guard: do not misclassify +91 + 10-digit Indian phone as Aadhaar.
     if (
@@ -529,12 +540,16 @@ export function resolveOverlaps(candidates: readonly Match[]): Match[] {
   return accepted.sort((a, b) => a.start - b.start);
 }
 
-function hasAnyDigit(text: string): boolean {
+function countAsciiDigits(text: string): number {
+  let digits = 0;
   for (let i = 0; i < text.length; i++) {
     const c = text.charCodeAt(i);
-    if (c >= 48 && c <= 57) return true;
+    if (c >= 48 && c <= 57) {
+      digits++;
+      if (digits >= 13) return digits;
+    }
   }
-  return false;
+  return digits;
 }
 
 /**
@@ -550,12 +565,20 @@ export function detect(text: string): Match[] {
   if (text.includes(":")) {
     scanIpv6(text, candidates);
   }
-  if (hasAnyDigit(text)) {
-    scanCards(text, candidates);
-    scanAadhaar(text, candidates);
+
+  const digitCount = countAsciiDigits(text);
+  if (digitCount >= 4) {
     scanPan(text, candidates);
     scanIpv4(text, candidates);
-    scanPhones(text, candidates);
+    if (digitCount >= 7) {
+      scanPhones(text, candidates);
+      if (digitCount >= 12) {
+        scanAadhaar(text, candidates);
+        if (digitCount >= 13) {
+          scanCards(text, candidates);
+        }
+      }
+    }
   }
 
   return resolveOverlaps(candidates);

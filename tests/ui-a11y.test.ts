@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import axe from "axe-core";
 import { afterEach, describe, expect, it } from "vitest";
+import firebaseConfig from "../firebase.json";
 import indexHtml from "../index.html?raw";
 import { processDocument } from "../src/core/pipeline";
 import type { SanitizeResult } from "../src/core/types";
@@ -245,5 +246,19 @@ describe("UI, security, and accessibility (jsdom + axe)", () => {
       },
     });
     expect(results.violations).toEqual([]);
+  });
+
+  it("configures Firebase Hosting with static dist output and strict security headers", () => {
+    expect(firebaseConfig.hosting.public).toBe("dist");
+    const rootHeaders =
+      firebaseConfig.hosting.headers.find((h) => h.source === "**")?.headers ?? [];
+    const headerMap = new Map(rootHeaders.map((h) => [h.key, h.value]));
+
+    const csp = headerMap.get("Content-Security-Policy") ?? "";
+    expect(csp).toContain("connect-src 'none'");
+    expect(csp).toContain("worker-src 'self'");
+    expect(csp).toContain("frame-ancestors 'none'");
+    expect(headerMap.get("X-Content-Type-Options")).toBe("nosniff");
+    expect(headerMap.get("Referrer-Policy")).toBe("no-referrer");
   });
 });

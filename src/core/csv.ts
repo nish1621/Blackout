@@ -8,13 +8,23 @@ interface ParsedCell {
   rawQuotesBefore: number[] | null;
 }
 
-const FORMULA_PREFIX = /^[=+\-@\t\r]/;
-
 /**
  * Neutralizes spreadsheet formula injection before quoting CSV cells on export.
  */
 export function neutralizeFormula(cell: string): string {
-  return FORMULA_PREFIX.test(cell) ? `'${cell}` : cell;
+  if (cell.length === 0) return cell;
+  const first = cell.charCodeAt(0);
+  if (
+    first === 61 || // '='
+    first === 43 || // '+'
+    first === 45 || // '-'
+    first === 64 || // '@'
+    first === 9 || // '\t'
+    first === 13 // '\r'
+  ) {
+    return `'${cell}`;
+  }
+  return cell;
 }
 
 /**
@@ -22,7 +32,7 @@ export function neutralizeFormula(cell: string): string {
  */
 export function csvEscape(cell: string, neutralize = true): string {
   const safe = neutralize ? neutralizeFormula(cell) : cell;
-  if (/[",\r\n]/.test(safe)) {
+  if (safe.includes('"') || safe.includes(",") || safe.includes("\n") || safe.includes("\r")) {
     return `"${safe.replace(/"/g, '""')}"`;
   }
   return safe;
@@ -37,9 +47,16 @@ export function serializeCsv(
 ): string {
   const neutralize = options.neutralize ?? true;
   const lineEnding = options.lineEnding ?? "\r\n";
-  return rows
-    .map((row) => row.map((cell) => csvEscape(cell, neutralize)).join(","))
-    .join(lineEnding);
+  const outRows: string[] = [];
+  for (let r = 0; r < rows.length; r++) {
+    const row = rows[r]!;
+    const outCells: string[] = [];
+    for (let c = 0; c < row.length; c++) {
+      outCells.push(csvEscape(row[c]!, neutralize));
+    }
+    outRows.push(outCells.join(","));
+  }
+  return outRows.join(lineEnding);
 }
 
 function parseCsvInternal(text: string): ParsedCell[][] {
@@ -236,7 +253,7 @@ export function sanitizeCsv(
   }
 
   return {
-    matches: allMatches.sort((a, b) => a.start - b.start),
+    matches: allMatches,
     sanitized: outLines.join(lineEnding) + trailingNewline,
     counts,
     keptCount,
