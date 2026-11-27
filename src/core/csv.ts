@@ -190,17 +190,26 @@ export function sanitizeCsv(
   const allMatches: Match[] = [];
   const hasKeeps = keepSet.size > 0;
 
-  const sanitizedRows: string[][] = parsed.map((row) =>
-    row.map((cell) => {
+  const lineEnding = text.includes("\r\n") ? "\r\n" : "\n";
+  const trailingNewline = text.endsWith("\r\n") ? "\r\n" : text.endsWith("\n") ? "\n" : "";
+
+  const outLines: string[] = [];
+  for (let r = 0; r < parsed.length; r++) {
+    const row = parsed[r]!;
+    const outCells: string[] = [];
+    for (let c = 0; c < row.length; c++) {
+      const cell = row[c]!;
       const cellMatches = detect(cell.value);
       if (cellMatches.length === 0) {
-        return cell.value;
+        outCells.push(csvEscape(cell.value, true));
+        continue;
       }
 
       let sanitizedCell = "";
       let pos = 0;
 
-      for (const localMatch of cellMatches) {
+      for (let mIdx = 0; mIdx < cellMatches.length; mIdx++) {
+        const localMatch = cellMatches[mIdx]!;
         const rawStart = mapCellOffsetToRaw(cell, localMatch.start);
         const rawEnd = mapCellOffsetToRaw(cell, localMatch.end);
         allMatches.push({
@@ -221,17 +230,14 @@ export function sanitizeCsv(
         pos = localMatch.end;
       }
 
-      return sanitizedCell + cell.value.slice(pos);
-    }),
-  );
-
-  const lineEnding = text.includes("\r\n") ? "\r\n" : "\n";
-  const trailingNewline = text.endsWith("\r\n") ? "\r\n" : text.endsWith("\n") ? "\n" : "";
-  const body = serializeCsv(sanitizedRows, { neutralize: true, lineEnding });
+      outCells.push(csvEscape(sanitizedCell + cell.value.slice(pos), true));
+    }
+    outLines.push(outCells.join(","));
+  }
 
   return {
     matches: allMatches.sort((a, b) => a.start - b.start),
-    sanitized: body + trailingNewline,
+    sanitized: outLines.join(lineEnding) + trailingNewline,
     counts,
     keptCount,
     pseudoMap: registry.toArray(),

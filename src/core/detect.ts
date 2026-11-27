@@ -529,20 +529,34 @@ export function resolveOverlaps(candidates: readonly Match[]): Match[] {
   return accepted.sort((a, b) => a.start - b.start);
 }
 
+function hasAnyDigit(text: string): boolean {
+  for (let i = 0; i < text.length; i++) {
+    const c = text.charCodeAt(i);
+    if (c >= 48 && c <= 57) return true;
+  }
+  return false;
+}
+
 /**
  * Detects all non-overlapping PII spans in linear time without backtracking regexes.
  */
 export function detect(text: string): Match[] {
-  if (text.length === 0) return [];
+  if (text.length < 6) return [];
 
   const candidates: Match[] = [];
-  scanEmails(text, candidates);
-  scanCards(text, candidates);
-  scanAadhaar(text, candidates);
-  scanPan(text, candidates);
-  scanIpv4(text, candidates);
-  scanIpv6(text, candidates);
-  scanPhones(text, candidates);
+  if (text.includes("@")) {
+    scanEmails(text, candidates);
+  }
+  if (text.includes(":")) {
+    scanIpv6(text, candidates);
+  }
+  if (hasAnyDigit(text)) {
+    scanCards(text, candidates);
+    scanAadhaar(text, candidates);
+    scanPan(text, candidates);
+    scanIpv4(text, candidates);
+    scanPhones(text, candidates);
+  }
 
   return resolveOverlaps(candidates);
 }

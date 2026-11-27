@@ -178,16 +178,18 @@ export function initApp(
       mark.dataset.start = String(m.start);
       mark.style.setProperty("--c", meta.color);
       mark.className = kept ? "keep" : "";
+      const badgeText = kept ? "KEPT" : meta.label.toUpperCase();
       mark.setAttribute("aria-pressed", String(!kept));
       mark.setAttribute(
         "aria-label",
-        `${meta.label}. ${kept ? "Kept visible" : "Will be redacted"}. Press Enter or Space to toggle, arrow keys to navigate matches.`,
+        `${m.text} ${badgeText}. ${kept ? "Kept visible" : "Will be redacted"}. Press Enter or Space to toggle, arrow keys to navigate matches.`,
       );
       mark.tabIndex = activeMarkStart === m.start ? 0 : -1;
 
       mark.append(doc.createTextNode(m.text));
       const small = doc.createElement("small");
-      small.textContent = kept ? "KEPT" : meta.label.toUpperCase();
+      small.setAttribute("aria-hidden", "true");
+      small.textContent = ` ${badgeText}`;
       mark.append(small);
       revFrag.append(mark);
 
