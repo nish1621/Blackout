@@ -17,9 +17,177 @@
     <script type="module" src="./src/main.ts"></script>
   </head>
   <body>
+    <a class="skip" href="#workspace">Skip to workspace</a>
+
     <div class="shell">
+      <header class="masthead">
+        <div class="brand-lockup">
+          <div class="brand" aria-label="Blackout">
+            <svg class="brand-mark" viewBox="0 0 36 36" aria-hidden="true">
+              <path d="M6 10.5h24M6 17.5h24M6 24.5h24" />
+              <path d="M13 7v22M23 7v22" />
+            </svg>
+            <span>BLACKOUT</span>
+          </div>
+          <p class="tagline">Cover the sensitive. Keep the useful.</p>
+        </div>
+
+        <div class="trust" aria-label="Privacy status">
+          <span class="status-dot" aria-hidden="true"></span>
+          <span>Local only</span>
+          <span class="trust-sep" aria-hidden="true">·</span>
+          <span>No network requests</span>
+        </div>
+      </header>
+
       <main id="workspace">
-        <h1>Blackout</h1>
+        <section class="hero" aria-labelledby="title">
+          <div>
+            <p class="eyebrow">PRIVATE BY DEFAULT</p>
+            <h1 id="title">Put a blackout over<br /><em>what should not travel.</em></h1>
+            <p class="lede">
+              Paste text or open a .txt/.csv. Blackout detects emails, phones, IPs, PAN, Aadhaar and
+              cards without uploading a byte.
+            </p>
+          </div>
+
+          <div class="hero-note" aria-label="How it works">
+            <span class="hero-note-number">01</span>
+            <div class="hero-step">
+              <strong>Find</strong>
+              <span>pattern + checksum</span>
+            </div>
+            <span class="hero-note-arrow" aria-hidden="true">→</span>
+            <div class="hero-step">
+              <strong>Cover</strong>
+              <span>your chosen mode</span>
+            </div>
+            <span class="hero-note-arrow" aria-hidden="true">→</span>
+            <div class="hero-step">
+              <strong>Export</strong>
+              <span>still on-device</span>
+            </div>
+          </div>
+        </section>
+
+        <section class="controls" aria-label="Redaction controls">
+          <div class="control-left">
+            <button id="sample" class="button primary" type="button">
+              <span class="button-glyph" aria-hidden="true">✦</span>
+              Load sample
+            </button>
+            <label class="button" for="file">
+              <span class="button-glyph" aria-hidden="true">↥</span>
+              Open .txt / .csv
+            </label>
+            <input
+              id="file"
+              type="file"
+              accept=".txt,.csv,text/plain,text/csv"
+              class="visually-hidden"
+            />
+            <button id="clear" class="button" type="button">Clear</button>
+          </div>
+
+          <fieldset class="modes" aria-label="Redaction mode">
+            <legend class="visually-hidden">Redaction mode</legend>
+            <label><input type="radio" name="mode" value="full" checked /><span>Full</span></label>
+            <label><input type="radio" name="mode" value="partial" /><span>Partial</span></label>
+            <label><input type="radio" name="mode" value="pseudo" /><span>Pseudonym</span></label>
+          </fieldset>
+        </section>
+
+        <section class="stats-strip" aria-label="Detection summary">
+          <div class="total-stat">
+            <span class="stat-kicker">BLACKED OUT</span>
+            <strong id="total-count">0</strong>
+            <span id="kept-count">0 kept</span>
+          </div>
+          <ul id="stats" class="stats" aria-label="Detections by type"></ul>
+        </section>
+
+        <p id="live" class="visually-hidden" aria-live="polite"></p>
+        <p id="error" class="error-banner" role="alert" hidden></p>
+
+        <section class="workspace-grid" aria-label="Original and sanitized text">
+          <section class="panel original-panel" aria-labelledby="original-title">
+            <div class="panel-head">
+              <div>
+                <span class="panel-index">A</span>
+                <h2 id="original-title">Original</h2>
+              </div>
+              <button id="toggle" class="text-button" type="button">Review matches</button>
+            </div>
+            <div class="panel-body">
+              <textarea
+                id="input"
+                class="editor"
+                aria-label="Text to sanitize"
+                placeholder="Paste text here, or load the sample."
+              ></textarea>
+              <div
+                id="review"
+                class="text-view"
+                role="region"
+                aria-labelledby="original-title"
+                tabindex="0"
+                hidden
+              ></div>
+            </div>
+          </section>
+
+          <section class="panel output-panel" aria-labelledby="output-title">
+            <div class="panel-head">
+              <div>
+                <span class="panel-index">B</span>
+                <h2 id="output-title">Sanitized</h2>
+              </div>
+              <button id="copy" class="text-button" type="button" disabled>Copy</button>
+            </div>
+            <div class="panel-body output-body">
+              <div class="blackout-line" aria-hidden="true"></div>
+              <div
+                id="output"
+                class="text-view"
+                role="region"
+                aria-labelledby="output-title"
+                tabindex="0"
+              ></div>
+            </div>
+          </section>
+        </section>
+
+        <div id="chunk-bar" class="chunk-bar" hidden>
+          <span id="chunk-status"></span>
+          <button id="load-more" class="text-button" type="button">Render next section</button>
+        </div>
+
+        <section class="action-row" aria-label="Export actions">
+          <button id="dl" class="button primary export" type="button" disabled>
+            <span>Download sanitized file</span>
+            <span class="shortcut" aria-hidden="true">↓</span>
+          </button>
+          <button id="dlmap" class="button" type="button" hidden>Download mapping key</button>
+          <p class="safety-note">
+            <strong>Offline means offline.</strong> Nothing leaves this page. In pseudonym mode,
+            keep the mapping key separate from the sanitized file.
+          </p>
+        </section>
+
+        <details id="map" class="mapping" hidden>
+          <summary>
+            <span>Pseudonym mapping</span>
+            <span class="summary-note">re-identification key</span>
+          </summary>
+          <div class="table-wrap">
+            <table id="maptbl"></table>
+          </div>
+        </details>
+
+        <footer class="footer">
+          <span>BLACKOUT / browser-only PII redaction</span>
+          <span>Designed to fail closed: no network, no upload, no user-text HTML.</span>
+        </footer>
       </main>
     </div>
   </body>
