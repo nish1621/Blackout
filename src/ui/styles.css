@@ -1,0 +1,6 @@
+/* Blackout — intentionally small, dependency-free UI. */
+:root {
+  --bg: #f3f4ef;
+  --surface: #fbfcf8;
+  --ink: #101312;
+}

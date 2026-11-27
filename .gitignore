@@ -1,0 +1,9 @@
+node_modules/
+dist/
+coverage/
+.firebase/
+.env
+.env.*
+*.local
+.DS_Store
+Thumbs.db
